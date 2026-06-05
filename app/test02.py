@@ -53,7 +53,7 @@ result = deep_agent.stream({
 print(result)  # 生成器函数
 
 
-def format_stream_chunk(key: str, chunk_batch: dict) -> str:
+def format_stream_chunk(key: str, chunk_batch: dict | None) -> str:
     """
     解析流数据
     当使用流式输出时候chunk会有的几种类型
@@ -67,12 +67,30 @@ def format_stream_chunk(key: str, chunk_batch: dict) -> str:
       当tool_calls为空且content有值，说明是最终回复的润色了
     """
     msg = ''
+    messages = chunk_batch['messages'] if chunk_batch else None
+
     if key == "PatchToolCallsMiddleware.before_agent":
         msg = "【deepagents】执行工具调用前中间件"
     elif key == "TodoListMiddleware.after_model":
         msg = "【deepagent】执行了模型完成的空钩子"
-    elif key == "":
-        pass
+    elif messages and isinstance(messages, list):
+        for message in messages:
+
+            if key == "tool":
+                # 工具调用
+
+                msg = f"【deepagent】执行了工具【{message.name}】调用"
+            elif key == "model":
+                if message.tool_calls:
+                    for tool_call in message.tool_calls:
+                        if tool_call["name"] == "task":
+                            sub_agent = tool_call['args'].get('subagent_type')
+                            msg = f"【deepagent】调用了子智能体【{sub_agent}】"
+                        else:
+                            msg = f"【deepagent】调用了工具【{tool_call['name']}】"
+                #
+                elif not message.tool_calls and message.content:
+                    msg = f"【deepagent】模型对结果进行了润色，最终回复内容为：{message.content}"
     return msg
 
 
